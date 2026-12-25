@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from src.config import COLLEGE_DB_PATH
 
@@ -192,6 +193,36 @@ def row_counts(db_path: Path | str = COLLEGE_DB_PATH) -> dict[str, int]:
             (count,) = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()
             counts[table] = count
     return counts
+
+
+def table_summary(db_path: Path | str = COLLEGE_DB_PATH) -> list[dict[str, Any]]:
+    """Structured version of the schema, for the interactive table browser.
+
+    describe_schema() returns one big string for AI prompts. The app instead
+    needs to know each table separately, its columns and how many rows it holds,
+    so it can draw a clickable list. Reading the real database keeps the two in
+    sync automatically.
+    """
+    summary: list[dict[str, Any]] = []
+    with sqlite3.connect(db_path) as conn:
+        tables = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+        ).fetchall()
+        for (table_name,) in tables:
+            columns = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+            (count,) = conn.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()
+            summary.append(
+                {
+                    "name": table_name,
+                    "rows": count,
+                    # PRAGMA table_info gives (cid, name, type, notnull, dflt, pk)
+                    "columns": [
+                        {"name": col[1], "type": col[2], "pk": bool(col[5])}
+                        for col in columns
+                    ],
+                }
+            )
+    return summary
 
 
 if __name__ == "__main__":

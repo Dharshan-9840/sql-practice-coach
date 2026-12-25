@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from src.checker import load_questions, run_query
+from src.db_setup import table_summary
 
 REQUIRED_KEYS = {"id", "question", "topic", "difficulty", "correct_sql"}
 COVERED_TOPICS = {
@@ -51,3 +52,13 @@ def test_question_ids_are_unique() -> None:
 
 def test_bank_has_ten_questions() -> None:
     assert len(QUESTIONS) >= 10
+
+
+def test_table_summary_describes_every_table(db_path: Path) -> None:
+    summary = {table["name"]: table for table in table_summary(db_path)}
+
+    assert set(summary) == {"departments", "students", "courses", "enrollments"}
+    assert summary["students"]["rows"] == 10
+    assert summary["enrollments"]["rows"] == 20
+    column_names = {column["name"] for column in summary["students"]["columns"]}
+    assert {"student_id", "full_name", "department_id"}.issubset(column_names)

@@ -7,6 +7,7 @@ from pathlib import Path
 from src.progress import (
     get_overall_stats,
     get_recent_attempts,
+    get_solved_question_ids,
     get_topic_stats,
     init_progress_db,
     record_attempt,
@@ -52,3 +53,15 @@ def test_same_question_can_be_attempted_many_times(tmp_path: Path) -> None:
     for _ in range(3):
         record_attempt("q05", "Aggregates", False, 1, db)
     assert get_overall_stats(db)["attempts"] == 3
+
+
+def test_solved_ids_only_include_questions_answered_correctly(tmp_path: Path) -> None:
+    db = tmp_path / "progress.db"
+    record_attempt("q01", "SELECT / WHERE", False, 0, db)
+    record_attempt("q01", "SELECT / WHERE", True, 0, db)
+    record_attempt("q02", "ORDER BY", False, 0, db)
+
+    solved = get_solved_question_ids(db)
+
+    assert solved == {"q01"}
+    assert get_solved_question_ids(tmp_path / "fresh.db") == set()

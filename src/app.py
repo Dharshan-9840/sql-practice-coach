@@ -6,14 +6,17 @@ Run it with:
 This file is the layout only. Every calculation is done by the modules in src/,
 which are all testable without a browser.
 
-The look is deliberately dashboard-like: a dark gradient backdrop, frosted
-"glass" cards and small inline SVG charts. All of it is plain CSS injected with
-st.markdown, so there is no extra dependency and nothing to install.
+The interface is deliberately dashboard-like and interactive: a dark gradient
+backdrop, frosted "glass" cards, inline SVG charts, a clickable table browser in
+the sidebar, a question navigator, a one-click SQL formatter and side-by-side
+"your output" vs "expected output" tables. Everything is plain CSS + HTML
+injected with st.markdown, so there is no extra dependency to install.
 """
 
 from __future__ import annotations
 
 import html
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -27,9 +30,9 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import streamlit as st  # noqa: E402 - must come after the sys.path fix
 
-from src.checker import format_result, grade_query, load_questions  # noqa: E402
+from src.checker import QueryResult, format_result, grade_query, load_questions  # noqa: E402
 from src.config import COLLEGE_DB_PATH, OLLAMA_MODEL  # noqa: E402
-from src.db_setup import build_database, describe_schema  # noqa: E402
+from src.db_setup import build_database, describe_schema, table_summary  # noqa: E402
 from src.generator import (  # noqa: E402
     GenerationError,
     append_question,
@@ -43,6 +46,7 @@ from src.llm import LLMUnavailable, check_available  # noqa: E402
 from src.progress import (  # noqa: E402
     get_overall_stats,
     get_recent_attempts,
+    get_solved_question_ids,
     get_topic_stats,
     init_progress_db,
     record_attempt,
@@ -173,6 +177,53 @@ def _rolling_accuracy(flags: list[int]) -> list[float]:
 
 
 # ---------------------------------------------------------------------------
+# SQL formatter: uppercase keywords and put each clause on its own line.
+# ---------------------------------------------------------------------------
+_CLAUSES = [
+    "inner join",
+    "left join",
+    "right join",
+    "cross join",
+    "full join",
+    "group by",
+    "order by",
+    "union all",
+    "union",
+    "select",
+    "from",
+    "where",
+    "having",
+    "limit",
+    "join",
+]
+_CLAUSE_RE = re.compile(
+    r"\s*\b(" + "|".join(re.escape(clause) for clause in _CLAUSES) + r")\b",
+    flags=re.IGNORECASE,
+)
+_KEYWORDS = [
+    "and", "or", "on", "as", "not", "null", "is", "in", "between", "like",
+    "distinct", "asc", "desc", "count", "sum", "avg", "min", "max", "round",
+]
+_KEYWORD_RE = re.compile(
+    r"\b(" + "|".join(_KEYWORDS) + r")\b", flags=re.IGNORECASE
+)
+
+
+def _format_sql(sql: str) -> str:
+    """A friendly formatter, not a real parser: good enough for practice queries."""
+    if not sql.strip():
+        return sql
+    text = _CLAUSE_RE.sub(lambda m: "\n" + m.group(1).upper(), sql.strip())
+    text = _KEYWORD_RE.sub(lambda m: m.group(1).upper(), text)
+    return text.strip()
+
+
+def _format_callback(widget_key: str) -> None:
+    """Button callback: runs before the rerun, so editing the widget is allowed."""
+    st.session_state[widget_key] = _format_sql(st.session_state.get(widget_key, ""))
+
+
+# ---------------------------------------------------------------------------
 # The look. One big stylesheet, injected once per run.
 # ---------------------------------------------------------------------------
 APP_CSS = """
@@ -189,7 +240,7 @@ APP_CSS = """
 }
 [data-testid="stHeader"], [data-testid="stToolbar"] { background: transparent !important; }
 [data-testid="stDecoration"] { display: none !important; }
-.block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1180px; }
+.block-container { padding-top: 1.6rem; padding-bottom: 3rem; max-width: 1180px; }
 
 h1, h2, h3, h4, h5 { color: #f3f6ff; letter-spacing: -0.02em; }
 p, span, label, li, .stMarkdown { color: #cfd8f7; }
@@ -203,8 +254,7 @@ a { color: #9db4ff; }
 }
 [data-testid="stSidebar"] [data-testid="stRadio"] label > div:first-child { display: none; }
 [data-testid="stSidebar"] [role="radiogroup"] label {
-  padding: 10px 14px; border-radius: 14px; margin: 3px 0;
-  transition: background .15s ease;
+  padding: 9px 14px; border-radius: 14px; margin: 3px 0; transition: background .15s ease;
 }
 [data-testid="stSidebar"] [role="radiogroup"] label:hover { background: rgba(124,92,255,0.18); }
 [data-testid="stSidebar"] [role="radiogroup"] label p { font-weight: 600; font-size: 0.95rem; }
@@ -219,10 +269,15 @@ a { color: #9db4ff; }
 .sc-dot { width:8px; height:8px; border-radius:50%; background:#34d399; box-shadow:0 0 10px #34d399; }
 .sc-dot.off { background:#f59e0b; box-shadow:0 0 10px #f59e0b; }
 
+.sc-col { display:flex; justify-content:space-between; gap:8px; padding:5px 2px;
+  border-bottom:1px dashed rgba(255,255,255,0.07); font-size:0.82rem; }
+.sc-col-name { color:#dfe6ff; font-weight:600; }
+.sc-col-type { color:#8893bd; font-size:0.74rem; }
+
 /* ---------- hero ---------- */
-.schero { padding: 4px 2px 16px; }
+.schero { padding: 4px 2px 14px; }
 .schero-kicker { font-size:0.78rem; font-weight:700; letter-spacing:0.16em; text-transform:uppercase; color:#8f9dd6; }
-.schero h1 { font-size: 3rem; line-height:1.03; margin:8px 0 6px; font-weight:800;
+.schero h1 { font-size: 2.7rem; line-height:1.03; margin:8px 0 6px; font-weight:800;
   background: linear-gradient(120deg,#ffffff 12%, #c9d6ff 58%, #9fb4ff 100%);
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .schero-sub { color:#93a0cb; font-size:1rem; }
@@ -241,7 +296,7 @@ a { color: #9db4ff; }
 .sc-sub { color:#8b97c2; font-size:0.82rem; margin-top:2px; }
 .sc-chart { margin-top:12px; }
 
-.sc-sect { font-size:1.05rem; font-weight:700; color:#e9edff; margin:24px 0 10px; }
+.sc-sect { font-size:1.02rem; font-weight:700; color:#e9edff; margin:22px 0 10px; }
 
 /* pills */
 .scpill { display:inline-block; padding:4px 12px; border-radius:999px; font-size:0.76rem; font-weight:700;
@@ -250,11 +305,13 @@ a { color: #9db4ff; }
 .scpill.medium { background:rgba(251,191,36,0.18); border-color:rgba(251,191,36,0.38); color:#ffe6ad; }
 .scpill.hard { background:rgba(248,113,113,0.18); border-color:rgba(248,113,113,0.38); color:#ffc9c9; }
 
-/* question card */
-.scq { padding:18px 20px; border-radius:20px; margin:4px 0 2px;
-  background: linear-gradient(160deg, rgba(255,255,255,0.09), rgba(255,255,255,0.02));
-  border:1px solid rgba(255,255,255,0.12); }
-.scq h3 { margin:12px 0 0; font-size:1.3rem; font-weight:700; color:#fff; }
+/* task banner */
+.sctask { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:16px 20px;
+  border-radius:18px; margin:6px 0 2px;
+  background: linear-gradient(120deg, rgba(124,92,255,0.24), rgba(79,125,255,0.10));
+  border:1px solid rgba(160,150,255,0.35); }
+.sctask-kicker { font-size:0.7rem; font-weight:800; letter-spacing:0.16em; text-transform:uppercase; color:#b9a8ff; }
+.sctask-q { font-size:1.1rem; font-weight:700; color:#ffffff; flex:1 1 100%; }
 
 /* recent attempt rows */
 .sc-list { display:flex; flex-direction:column; gap:8px; }
@@ -268,6 +325,7 @@ a { color: #9db4ff; }
   background: rgba(10,15,36,0.72) !important; color:#eaf0ff !important;
   border:1px solid rgba(255,255,255,0.14) !important; border-radius:14px !important;
 }
+.stTextArea textarea { font-family: "Cascadia Code", "Consolas", monospace !important; font-size: 0.92rem !important; }
 .stTextArea textarea:focus, .stTextInput input:focus {
   border-color:rgba(124,92,255,0.85) !important; box-shadow:0 0 0 3px rgba(124,92,255,0.22) !important; }
 [data-baseweb="select"], [data-baseweb="select"] * { color:#eaf0ff !important; }
@@ -277,7 +335,7 @@ a { color: #9db4ff; }
 .stButton > button {
   border-radius:14px !important; border:1px solid rgba(255,255,255,0.16) !important;
   background:rgba(255,255,255,0.06) !important; color:#eaf0ff !important; font-weight:600 !important;
-  padding:0.55rem 1rem !important; transition: transform .12s ease, background .12s ease; }
+  padding:0.5rem 0.9rem !important; transition: transform .12s ease, background .12s ease; }
 .stButton > button:hover { transform: translateY(-1px); background:rgba(255,255,255,0.13) !important; }
 .stButton > button[data-testid="stBaseButton-primary"] {
   background: linear-gradient(135deg,#7c5cff,#4f7dff) !important;
@@ -293,6 +351,7 @@ a { color: #9db4ff; }
   border-radius:14px !important; border:1px solid rgba(255,255,255,0.10) !important; }
 [data-testid="stDataFrame"] { border-radius:16px !important; border:1px solid rgba(255,255,255,0.1) !important;
   overflow:hidden; }
+[data-testid="stProgress"] > div > div > div { background: linear-gradient(90deg,#7c5cff,#4f7dff) !important; }
 hr { border-color: rgba(255,255,255,0.08) !important; }
 </style>
 """
@@ -334,16 +393,31 @@ def stat_card(label: str, value: str, *, sub: str = "", icon: str = "", chart: s
     return "".join(parts)
 
 
-def _topic_question_card(question: dict[str, Any]) -> str:
-    difficulty = str(question.get("difficulty", "")).lower()
-    badge_class = difficulty if difficulty in ("easy", "medium", "hard") else ""
+def _pill(text: str, extra_class: str = "") -> str:
+    return f'<span class="scpill {extra_class}">{html.escape(text)}</span>'
+
+
+def _difficulty_class(difficulty: str) -> str:
+    difficulty = difficulty.lower()
+    return difficulty if difficulty in ("easy", "medium", "hard") else ""
+
+
+def _task_banner(question: dict[str, Any]) -> str:
     return (
-        '<div class="scq">'
-        f'<span class="scpill">{html.escape(str(question["topic"]))}</span>'
-        f'<span class="scpill {badge_class}">{html.escape(difficulty)}</span>'
-        f'<h3>{html.escape(str(question["question"]))}</h3>'
+        '<div class="sctask">'
+        '<div class="sctask-kicker">Your task</div>'
+        f'<div class="sctask-q">{html.escape(str(question["question"]))}</div>'
+        f'{_pill(str(question["topic"]))}'
+        f'{_pill(str(question["difficulty"]), _difficulty_class(str(question["difficulty"])))}'
         "</div>"
     )
+
+
+def _rows_for_table(result: QueryResult | None) -> list[dict[str, Any]]:
+    """QueryResult -> list of dicts, which st.dataframe renders as a grid."""
+    if result is None:
+        return []
+    return [dict(zip(result.columns, row)) for row in result.rows]
 
 
 def ensure_databases() -> None:
@@ -353,6 +427,22 @@ def ensure_databases() -> None:
     init_progress_db()
 
 
+def database_browser(tables: list[dict[str, Any]]) -> None:
+    """Sidebar: click a table to see its columns and row count."""
+    st.sidebar.markdown('<div class="sc-sect">Database</div>', unsafe_allow_html=True)
+    for table in tables:
+        with st.sidebar.expander(f"🗂 {table['name']}  ·  {table['rows']} rows"):
+            for column in table["columns"]:
+                key_mark = " 🔑" if column["pk"] else ""
+                st.markdown(
+                    f'<div class="sc-col"><span class="sc-col-name">'
+                    f'{html.escape(str(column["name"]))}</span>'
+                    f'<span class="sc-col-type">{html.escape(str(column["type"]))}'
+                    f"{key_mark}</span></div>",
+                    unsafe_allow_html=True,
+                )
+
+
 # ---------------------------------------------------------------------------
 # Page 1: practice
 # ---------------------------------------------------------------------------
@@ -360,11 +450,12 @@ def practice_page(questions: list[dict[str, Any]], schema: str) -> None:
     totals = get_overall_stats()
     recent = get_recent_attempts(30)
     topic_rows = get_topic_stats()
+    solved_ids = get_solved_question_ids()
 
     hero(
         "Practice arena",
         "Sharpen your SQL",
-        f"{len(questions)} questions in the bank · write a query and check the result",
+        f"{len(questions)} questions in the bank · {len(solved_ids)} solved so far",
     )
 
     attempts = totals["attempts"]
@@ -409,16 +500,56 @@ def practice_page(questions: list[dict[str, Any]], schema: str) -> None:
         unsafe_allow_html=True,
     )
 
-    section("Pick a question")
-    topic_filter = st.selectbox("Topic", ["All topics", *TOPICS])
-    shown = [q for q in questions if topic_filter in ("All topics", q["topic"])]
+    # ----- filters ---------------------------------------------------------
+    section("Choose a question")
+    filter_col, diff_col = st.columns([1, 1])
+    topic_filter = filter_col.selectbox("Topic", ["All topics", *TOPICS])
+    difficulty_filter = diff_col.radio(
+        "Difficulty",
+        ["All", *DIFFICULTIES],
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+    st.caption("Difficulty")
+
+    shown = [
+        q
+        for q in questions
+        if topic_filter in ("All topics", q["topic"])
+        and difficulty_filter in ("All", q["difficulty"])
+    ]
     if not shown:
-        st.info("No questions for this topic yet. Generate one on the 'Generate' page.")
+        st.info("No questions match that filter. Try another topic or difficulty.")
         return
 
-    labels = {q["id"]: f"[{q['difficulty']}] {q['question']}" for q in shown}
-    question_id = st.selectbox("Question", list(labels), format_func=labels.get)
+    solved_here = sum(1 for q in shown if q["id"] in solved_ids)
+    st.progress(
+        solved_here / len(shown),
+        text=f"{solved_here} of {len(shown)} shown questions solved",
+    )
+
+    # ----- interactive question navigator ----------------------------------
+    shown_ids = [q["id"] for q in shown]
+    requested = st.session_state.get("pending_qid")
+    question_id = requested if requested in shown_ids else st.session_state.get("active_qid")
+    if question_id not in shown_ids:
+        question_id = shown_ids[0]
+
+    indexed = list(enumerate(shown, start=1))
+    for start in range(0, len(indexed), 10):
+        cols = st.columns(10)
+        for col, (number, item) in zip(cols, indexed[start : start + 10]):
+            tick = "✓ " if item["id"] in solved_ids else ""
+            col.button(
+                f"{tick}{number}",
+                key=f"nav_{item['id']}",
+                help=item["question"][:110],
+                type="primary" if item["id"] == question_id else "secondary",
+                on_click=lambda qid=item["id"]: st.session_state.update(pending_qid=qid),
+            )
+
     question = next(q for q in shown if q["id"] == question_id)
+    position = shown_ids.index(question_id) + 1
 
     # When a different question is picked, forget the old attempt and its hints.
     if st.session_state.get("active_qid") != question_id:
@@ -426,70 +557,118 @@ def practice_page(questions: list[dict[str, Any]], schema: str) -> None:
         st.session_state["hints_used"] = 0
         st.session_state["hint"] = ""
         st.session_state["grading"] = None
+        st.session_state["celebrate"] = False
 
-    st.markdown(_topic_question_card(question), unsafe_allow_html=True)
-    with st.expander("Show the database schema"):
-        st.code(schema, language="text")
+    st.markdown(_task_banner(question), unsafe_allow_html=True)
 
-    sql_text = st.text_area(
-        "Your query",
-        key=f"sql_{question_id}",
-        height=140,
-        placeholder="SELECT ...",
-    )
+    # ----- editor + side panel --------------------------------------------
+    editor_col, side_col = st.columns([2, 1], gap="large")
 
-    left, right = st.columns([1, 1])
-    check_clicked = left.button("Check my answer", type="primary")
-    hint_clicked = right.button("Give me a hint")
+    with editor_col:
+        sql_text = st.text_area(
+            "Your query",
+            key=f"sql_{question_id}",
+            height=190,
+            placeholder="SELECT ...",
+        )
+        run_col, format_col, hint_col = st.columns([2, 1, 1])
+        check_clicked = run_col.button("▶  Check my answer", type="primary")
+        format_col.button(
+            "🪄 Format",
+            key=f"fmt_{question_id}",
+            help="Upper-case keywords and split the query into lines.",
+            on_click=_format_callback,
+            args=(f"sql_{question_id}",),
+        )
+        hint_clicked = hint_col.button("💡 Hint")
+        st.caption("Tip: after you click Check, the result table appears right below.")
 
-    if check_clicked:
-        if not sql_text.strip():
-            st.warning("Type a query first.")
-        else:
-            grading = grade_query(question, sql_text)
-            st.session_state["grading"] = grading
-            # Progress is stored with the number of hints used on this attempt.
-            record_attempt(
-                question_id,
-                question["topic"],
-                grading.is_correct,
-                st.session_state.get("hints_used", 0),
+        if check_clicked:
+            if not sql_text.strip():
+                st.warning("Type a query first.")
+            else:
+                grading = grade_query(question, sql_text)
+                st.session_state["grading"] = grading
+                st.session_state["celebrate"] = grading.is_correct
+                # Progress is stored with the number of hints used on this attempt.
+                record_attempt(
+                    question_id,
+                    question["topic"],
+                    grading.is_correct,
+                    st.session_state.get("hints_used", 0),
+                )
+
+        if hint_clicked:
+            if not sql_text.strip():
+                st.warning("Type the query you have so far, then ask for a hint.")
+            else:
+                level = min(st.session_state.get("hints_used", 0) + 1, 3)
+                st.session_state["hints_used"] = st.session_state.get("hints_used", 0) + 1
+                try:
+                    st.session_state["hint"] = get_hint(
+                        question=question["question"],
+                        student_sql=sql_text,
+                        outcome="The student asked for help before the result was checked.",
+                        schema=schema,
+                        correct_sql=question["correct_sql"],
+                        level=level,
+                    )
+                except LLMUnavailable as exc:
+                    st.session_state["hint"] = None
+                    st.warning(str(exc))
+
+        if st.session_state.get("hint"):
+            st.info(
+                f"Hint (level {st.session_state.get('hints_used', 1)}): "
+                f"{st.session_state['hint']}"
             )
 
-    if hint_clicked:
-        if not sql_text.strip():
-            st.warning("Type the query you have so far, then ask for a hint.")
-        else:
-            level = min(st.session_state.get("hints_used", 0) + 1, 3)
-            st.session_state["hints_used"] = st.session_state.get("hints_used", 0) + 1
-            try:
-                st.session_state["hint"] = get_hint(
-                    question=question["question"],
-                    student_sql=sql_text,
-                    outcome="The student asked for help before the result was checked.",
-                    schema=schema,
-                    correct_sql=question["correct_sql"],
-                    level=level,
-                )
-            except LLMUnavailable as exc:
-                st.session_state["hint"] = None
-                st.warning(str(exc))
+        grading = st.session_state.get("grading")
+        if grading is not None:
+            if grading.is_correct:
+                st.success("Correct! Nice work.")
+                if st.session_state.pop("celebrate", False):
+                    st.balloons()
+            elif grading.error:
+                st.error(grading.error)
+            else:
+                st.error(f"Not correct. {grading.reason}")
 
-    if st.session_state.get("hint"):
-        st.info(f"Hint (level {st.session_state.get('hints_used', 1)}): {st.session_state['hint']}")
+            if grading.student_result is not None:
+                out_col, cmp_col = st.columns(2)
+                with out_col:
+                    st.caption(f"Your output · {grading.student_result.row_count} row(s)")
+                    st.dataframe(
+                        _rows_for_table(grading.student_result), width="stretch"
+                    )
+                if not grading.is_correct and grading.expected_result is not None:
+                    with cmp_col:
+                        st.caption(
+                            f"Expected output · {grading.expected_result.row_count} row(s)"
+                        )
+                        st.dataframe(
+                            _rows_for_table(grading.expected_result), width="stretch"
+                        )
 
-    grading = st.session_state.get("grading")
-    if grading is not None:
-        if grading.is_correct:
-            st.success("Correct!")
-        elif grading.error:
-            st.error(grading.error)
-        else:
-            st.error(f"Not correct. {grading.reason}")
-
-        if grading.student_result is not None:
-            st.caption(f"Your result ({grading.student_result.row_count} row(s))")
-            st.code(format_result(grading.student_result, limit=20), language="text")
+    with side_col:
+        solved = question_id in solved_ids
+        st.markdown(
+            '<div class="sccard">'
+            f'<div class="sc-label"><span>Question {position} of {len(shown)}</span>'
+            f'<span class="sc-icon">{_ICON_CHECK if solved else _ICON_SPARKLE}</span></div>'
+            f'<div class="sc-value">{"Solved" if solved else "Open"}</div>'
+            f'<div class="sc-sub">{html.escape(str(question["topic"]))} · '
+            f'{html.escape(str(question["difficulty"]))}</div></div>',
+            unsafe_allow_html=True,
+        )
+        with st.expander("📋 Expected output"):
+            expected = grade_query(question, question["correct_sql"]).student_result
+            st.dataframe(_rows_for_table(expected), width="stretch")
+        with st.expander("🗂 Database schema"):
+            st.code(schema, language="text")
+        with st.expander("🔑 Reveal solution"):
+            st.warning("Try a hint first — you learn more by getting there yourself.")
+            st.code(question["correct_sql"], language="sql")
 
 
 # ---------------------------------------------------------------------------
@@ -538,7 +717,7 @@ def generate_page(schema: str) -> None:
     topic = st.selectbox("Topic", TOPICS, key="gen_topic")
     difficulty = st.selectbox("Difficulty", DIFFICULTIES, index=1, key="gen_difficulty")
 
-    if st.button("Generate a candidate"):
+    if st.button("✨ Generate a candidate"):
         try:
             candidate = generate_candidate(
                 schema=schema, topic=topic, difficulty=difficulty
@@ -581,8 +760,15 @@ def progress_page() -> None:
     totals = get_overall_stats()
     recent = get_recent_attempts(30)
     topic_rows = get_topic_stats()
+    solved_ids = get_solved_question_ids()
+    total_questions = len(load_questions())
 
     hero("Progress", "Your learning curve", "Every attempt is stored locally. Watch the numbers climb.")
+
+    st.progress(
+        len(solved_ids) / total_questions if total_questions else 0.0,
+        text=f"{len(solved_ids)} of {total_questions} questions solved",
+    )
 
     attempts = totals["attempts"]
     correct = totals["correct"]
@@ -681,6 +867,8 @@ def main() -> None:
         f'<div class="sc-badge"><span class="{dot_class}"></span>{badge_text}</div>',
         unsafe_allow_html=True,
     )
+
+    database_browser(table_summary())
     st.sidebar.caption(message)
 
     questions = load_questions()

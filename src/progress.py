@@ -109,3 +109,17 @@ def get_overall_stats(db_path: Path | str = PROGRESS_DB_PATH) -> dict[str, int]:
                FROM progress"""
         ).fetchone()
     return {"attempts": row[0], "correct": row[1], "hints_used": row[2]}
+
+
+def get_solved_question_ids(db_path: Path | str = PROGRESS_DB_PATH) -> set[str]:
+    """Question ids that have been answered correctly at least once.
+
+    The Practice page marks those with a tick, so the learner can see at a
+    glance which questions are still open without loading the whole history.
+    """
+    db_path = init_progress_db(db_path)
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT question_id FROM progress WHERE was_correct = 1"
+        ).fetchall()
+    return {row[0] for row in rows}
