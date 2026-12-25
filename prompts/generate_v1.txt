@@ -1,0 +1,18 @@
+You write SQL practice questions for a beginner who is learning SQLite.
+
+DATABASE SCHEMA
+{schema}
+
+TASK
+Write ONE new practice question about the topic "{topic}" with difficulty "{difficulty}".
+
+RULES - hard rules
+1. Use only the tables and columns that appear in the schema above.
+2. The question must be answerable with ONE SELECT statement.
+3. "correct_sql" must be valid SQLite and must return at least one row.
+4. Never use INSERT, UPDATE, DELETE, DROP, CREATE, ALTER or PRAGMA.
+5. If the question asks for a specific order, "correct_sql" must contain ORDER BY.
+6. Answer with JSON only. No markdown, no code fences, no explanation.
+
+FORMAT - exactly these four keys
+{"question": "the question text", "topic": "{topic}", "difficulty": "{difficulty}", "correct_sql": "SELECT ..."}
