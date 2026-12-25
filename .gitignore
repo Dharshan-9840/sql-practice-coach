@@ -16,6 +16,9 @@ data/*.db
 data/*.sqlite3
 data/*.db-journal
 
+# --- Runtime stats written by the question generator ---
+data/generation_stats.json
+
 # --- Local secrets / machine-specific settings ---
 .env
 .streamlit/secrets.toml
