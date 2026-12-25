@@ -1,0 +1,27 @@
+# --- Python bytecode and build leftovers ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# --- Test and type-checker caches ---
+.pytest_cache/
+.mypy_cache/
+
+# --- Virtual environment (each machine builds its own) ---
+.venv/
+venv/
+
+# --- Generated database. Rebuilt by script, so never committed ---
+data/*.db
+data/*.sqlite3
+data/*.db-journal
+
+# --- Local secrets / machine-specific settings ---
+.env
+.streamlit/secrets.toml
+
+# --- Editor and OS noise ---
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,19 @@
+# SQL Practice Coach - third-party packages.
+# Rule for this file: one package per line, and every package needs a reason.
+
+# Stage 2: the test runner we use to run our pytest files.
+pytest
+
+# Stage 3: official Python client for the local Ollama server on this machine.
+# No account, no API key - it only talks to http://localhost:11434.
+ollama
+
+# Stage 5: turns our own Python functions into a page in the browser.
+streamlit
+
+# NOT listed here, on purpose:
+#   sqlite3  -> ships with Python, nothing to install.
+#   json, os, re -> also part of the standard library.
+#
+# We leave the versions unpinned while learning. Once the project works,
+# we lock them with:  python -m pip freeze > requirements.lock.txt
