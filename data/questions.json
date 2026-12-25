@@ -1,0 +1,82 @@
+[
+  {
+    "id": "q01",
+    "question": "List the full name and CGPA of every student whose CGPA is above 8.0. Return only those two columns.",
+    "topic": "SELECT / WHERE",
+    "difficulty": "easy",
+    "correct_sql": "SELECT full_name, cgpa FROM students WHERE cgpa > 8.0",
+    "order_matters": false
+  },
+  {
+    "id": "q02",
+    "question": "List the roll numbers of students who belong to the Electronics department AND were admitted in 2022 or 2023. Use the department id from the departments table, not a hard-coded name lookup.",
+    "topic": "SELECT / WHERE",
+    "difficulty": "easy",
+    "correct_sql": "SELECT roll_no FROM students WHERE department_id = 2 AND admission_year IN (2022, 2023)",
+    "order_matters": false
+  },
+  {
+    "id": "q03",
+    "question": "List the course code and title of all courses, sorted by credits from highest to lowest. When two courses have the same credits, put the smaller course code first. (Order matters in this answer.)",
+    "topic": "ORDER BY",
+    "difficulty": "easy",
+    "correct_sql": "SELECT course_code, title FROM courses ORDER BY credits DESC, course_code ASC",
+    "order_matters": true
+  },
+  {
+    "id": "q04",
+    "question": "Show the 3 students with the highest CGPA. Return full name and CGPA, with the highest CGPA first. (Order matters in this answer.)",
+    "topic": "ORDER BY",
+    "difficulty": "easy",
+    "correct_sql": "SELECT full_name, cgpa FROM students ORDER BY cgpa DESC LIMIT 3",
+    "order_matters": true
+  },
+  {
+    "id": "q05",
+    "question": "How many students are in the college? Return one single number.",
+    "topic": "Aggregates",
+    "difficulty": "easy",
+    "correct_sql": "SELECT COUNT(*) FROM students",
+    "order_matters": false
+  },
+  {
+    "id": "q06",
+    "question": "For each department, show the department name and how many students it has, with the biggest department first. Break ties by department name A to Z. (Order matters in this answer.)",
+    "topic": "GROUP BY / HAVING",
+    "difficulty": "medium",
+    "correct_sql": "SELECT d.name, COUNT(*) AS student_count FROM departments d INNER JOIN students s ON s.department_id = d.department_id GROUP BY d.department_id, d.name ORDER BY student_count DESC, d.name ASC",
+    "order_matters": true
+  },
+  {
+    "id": "q07",
+    "question": "Show the course code and the number of enrollments for every course that has MORE THAN 3 enrollments.",
+    "topic": "GROUP BY / HAVING",
+    "difficulty": "medium",
+    "correct_sql": "SELECT c.course_code, COUNT(*) AS enrollment_count FROM courses c INNER JOIN enrollments e ON e.course_id = c.course_id GROUP BY c.course_id, c.course_code HAVING COUNT(*) > 3",
+    "order_matters": false
+  },
+  {
+    "id": "q08",
+    "question": "What is the average CGPA of the students in the Computer Science department? Return one single value.",
+    "topic": "Aggregates",
+    "difficulty": "medium",
+    "correct_sql": "SELECT AVG(cgpa) FROM students WHERE department_id = 1",
+    "order_matters": false
+  },
+  {
+    "id": "q09",
+    "question": "For the semester '2023-EVEN', list each student's full name together with the title of the course they took that semester.",
+    "topic": "INNER JOIN",
+    "difficulty": "medium",
+    "correct_sql": "SELECT s.full_name, c.title FROM enrollments e INNER JOIN students s ON s.student_id = e.student_id INNER JOIN courses c ON c.course_id = e.course_id WHERE e.semester = '2023-EVEN'",
+    "order_matters": false
+  },
+  {
+    "id": "q10",
+    "question": "List every student's full name with the number of courses that student has enrolled in. Students with no enrollments must still appear, with a count of 0. Sort by student name A to Z. (Order matters in this answer.)",
+    "topic": "LEFT JOIN",
+    "difficulty": "hard",
+    "correct_sql": "SELECT s.full_name, COUNT(e.enrollment_id) AS course_count FROM students s LEFT JOIN enrollments e ON e.student_id = s.student_id GROUP BY s.student_id, s.full_name ORDER BY s.full_name ASC",
+    "order_matters": true
+  }
+]
